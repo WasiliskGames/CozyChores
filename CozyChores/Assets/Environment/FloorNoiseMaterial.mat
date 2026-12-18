@@ -57,7 +57,7 @@ Material:
     - _ScreenSpaceReflectionsContributeTransparent: 1
     - _Speed: 0.05
     m_Colors:
-    - _SnowColor_1: {r: 0.7216981, g: 0.9606251, b: 1, a: 1}
-    - _SnowColor_2: {r: 0.9720352, g: 0.82547176, b: 1, a: 1}
+    - _SnowColor_1: {r: 0.5283019, g: 0.5283019, b: 0.5283019, a: 1}
+    - _SnowColor_2: {r: 0.71729267, g: 0.764151, b: 0.7608425, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

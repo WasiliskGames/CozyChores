@@ -5,33 +5,62 @@ using UnityEngine.Rendering;
 [RequireComponent(typeof(MeshRenderer))]
 public class SnowSurface : MonoBehaviour
 {
-    [Header("Surface Size")]
-    [Min(0.1f)] public float width = 10f;
-    [Min(0.1f)] public float length = 10f;
+    private const float BaseSize = 10f;
 
-    [Header("Mesh Resolution")]
-    [Min(2)] public int resolutionX = 128;
-    [Min(2)] public int resolutionZ = 128;
+    [Header("Mesh Settings")]
+    [Min(0.01f)]
+    [SerializeField] private float cellSize = 0.05f;
 
-    [Min(0f)] public float snowDepth = 0.25f;
-    [Min(0f)] public float maxSnowDepth = 2f;
+    [Min(2)]
+    [SerializeField] private int maxResolution = 512;
 
-    public float groundLevel = 0f;
+    [SerializeField] private Material snowMaterial;
 
-    [Min(0.001f)] public float clearDepthOffset = 0.05f;
+    [Header("Snow Settings")]
+    [Min(0f)]
+    [SerializeField] private float snowDepth = 0.25f;
 
-    public Material snowMaterial;
+    [Min(0f)]
+    [SerializeField] private float maxSnowDepth = 2f;
 
-    [Header("Brush")] public float brushRadius = 0.35f;
-    public float brushStrength = 1f;
+    [Min(0.001f)]
+    [SerializeField] private float clearDepthOffset = 0.05f;
 
-    [Header("Camera")] public Camera mainCamera;
+    [Header("Ground Detection")]
+    [SerializeField] private LayerMask groundLayer;
 
-    private InputSystem_Actions _inputActions;
+    [Header("Snow Exclusion Settings")]
+    [SerializeField, Min(0.001f)] private float compressedSnowDepth = 0.02f;
+    [SerializeField, Min(0.01f)] private float exclusionBlendDistance = 0.3f;
+    private float[] _exclusionWeights;
+    [SerializeField] private LayerMask exclusionLayer;
+
+    [SerializeField] private float raycastStartHeight = 50f;
+    [SerializeField] private float raycastDistance = 100f;
+
+    [Header("Debug Brush")]
+    [SerializeField] private bool enableDebugBrush = true;
+
+    [SerializeField] private float brushRadius = 0.4f;
+    [SerializeField] private float brushStrength = 1f;
+    [SerializeField] private Camera mainCamera;
 
     private Mesh _mesh;
+
     private Vector3[] _vertices;
-    private float[] _heights;
+
+    private float[] _groundHeights;
+    private float[] _snowHeights;
+
+    private bool[] _validVertices;
+
+    private int _resolutionX;
+    private int _resolutionZ;
+
+    private float _stepX;
+    private float _stepZ;
+
+    private InputSystem_Actions _inputActions;
 
     private void Awake()
     {
@@ -55,83 +84,102 @@ public class SnowSurface : MonoBehaviour
 
         GenerateMesh();
     }
-
-    private float GetVertexHeight(float depth)
-    {
-        if (depth <= 0.0001f)
-            return groundLevel - clearDepthOffset;
-
-        return groundLevel + depth;
-    }
-
+    
     public void GenerateMesh()
     {
-        if (_mesh != null)
-        {
-            if (Application.isPlaying)
-                Destroy(_mesh);
-            else
-                DestroyImmediate(_mesh);
-        }
+        ReleaseMesh();
+        Physics.SyncTransforms();
 
-        _mesh = new Mesh();
-        _mesh.name = "Dynamic Snow";
-        _mesh.indexFormat = IndexFormat.UInt32;
-        _mesh.MarkDynamic();
-        GetComponent<MeshFilter>().sharedMesh = _mesh;
-        GetComponent<MeshRenderer>().sharedMaterial = snowMaterial;
+        float worldWidth = transform.TransformVector(Vector3.right * BaseSize).magnitude;
+        float worldLength = transform.TransformVector(Vector3.forward * BaseSize).magnitude;
 
-        int countX = resolutionX + 1;
-        int countZ = resolutionZ + 1;
+        _resolutionX = Mathf.Clamp(Mathf.CeilToInt(worldWidth / cellSize), 2, maxResolution);
+        _resolutionZ = Mathf.Clamp(Mathf.CeilToInt(worldLength / cellSize), 2, maxResolution);
 
-        _vertices = new Vector3[countX * countZ];
-        _heights = new float[countX * countZ];
+        _stepX = BaseSize / _resolutionX;
+        _stepZ = BaseSize / _resolutionZ;
 
-        Vector2[] uv = new Vector2[_vertices.Length];
+        int countX = _resolutionX + 1;
+        int countZ = _resolutionZ + 1;
 
-        int[] triangles = new int[resolutionX * resolutionZ * 6];
+        int vertexCount = countX * countZ;
 
-        float stepX = width / resolutionX;
-        float stepZ = length / resolutionZ;
+        _vertices = new Vector3[vertexCount];
+
+        _groundHeights = new float[vertexCount];
+        _snowHeights = new float[vertexCount];
+
+        _validVertices = new bool[vertexCount];
+        _exclusionWeights = new float[vertexCount];
+
+        Vector2[] uv = new Vector2[vertexCount];
+
+        int[] triangles =
+            new int[_resolutionX * _resolutionZ * 6];
 
         for (int z = 0; z < countZ; z++)
         {
             for (int x = 0; x < countX; x++)
             {
                 int i = z * countX + x;
-
-                _heights[i] = Mathf.Clamp(snowDepth, 0f, maxSnowDepth);
-
-                _vertices[i] = new Vector3(
-                    x * stepX - width / 2f,
-                    GetVertexHeight(_heights[i]),
-                    z * stepZ - length / 2f
-                );
-
-                uv[i] = new Vector2(
-                    (float)x / resolutionX,
-                    (float)z / resolutionZ
-                );
+                float localX = x * _stepX - BaseSize / 2f;
+                float localZ = z * _stepZ - BaseSize / 2f;
+                Vector3 localPosition = new Vector3(localX, 0f, localZ);
+                Vector3 worldPosition = transform.TransformPoint(localPosition);
+                
+                bool hasGround = TryGetGroundHeight(worldPosition, out float groundY);
+                _groundHeights[i] = groundY;
+                Vector3 groundPoint = transform.TransformPoint(new Vector3(localX, groundY, localZ));
+                
+                _validVertices[i] = hasGround;
+                _exclusionWeights[i] = hasGround ? GetExclusionWeight(groundPoint) : 0f;
+                _snowHeights[i] = hasGround ? Mathf.Lerp(snowDepth, compressedSnowDepth, _exclusionWeights[i]) : 0f;
+                _vertices[i] = new Vector3(localX, GetVertexHeight(i), localZ);
+                
+                uv[i] = new Vector2((float)x / _resolutionX, (float)z / _resolutionZ);
             }
         }
 
         int t = 0;
 
-        for (int z = 0; z < resolutionZ; z++)
+        for (int z = 0; z < _resolutionZ; z++)
         {
-            for (int x = 0; x < resolutionX; x++)
+            for (int x = 0; x < _resolutionX; x++)
             {
-                int i = z * countX + x;
+                int a = z * countX + x;
+                int b = a + 1;
+                int c = a + countX;
+                int d = c + 1;
 
-                triangles[t++] = i;
-                triangles[t++] = i + countX;
-                triangles[t++] = i + 1;
+                if (_validVertices[a] &&
+                    _validVertices[c] &&
+                    _validVertices[b])
+                {
+                    triangles[t++] = a;
+                    triangles[t++] = c;
+                    triangles[t++] = b;
+                }
 
-                triangles[t++] = i + 1;
-                triangles[t++] = i + countX;
-                triangles[t++] = i + countX + 1;
+                if (_validVertices[b] &&
+                    _validVertices[c] &&
+                    _validVertices[d])
+                {
+                    triangles[t++] = b;
+                    triangles[t++] = c;
+                    triangles[t++] = d;
+                }
             }
         }
+
+        System.Array.Resize(ref triangles, t);
+
+        _mesh = new Mesh
+        {
+            name = "Dynamic Snow",
+            indexFormat = IndexFormat.UInt32
+        };
+
+        _mesh.MarkDynamic();
 
         _mesh.vertices = _vertices;
         _mesh.triangles = triangles;
@@ -139,6 +187,73 @@ public class SnowSurface : MonoBehaviour
 
         _mesh.RecalculateNormals();
         _mesh.RecalculateBounds();
+
+        GetComponent<MeshFilter>().sharedMesh = _mesh;
+        GetComponent<MeshRenderer>().sharedMaterial = snowMaterial;
+    }
+
+    private bool TryGetGroundHeight(Vector3 worldPosition, out float height)
+    {
+        Vector3 origin = worldPosition + Vector3.up * raycastStartHeight;
+
+        if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, raycastDistance, groundLayer, QueryTriggerInteraction.Ignore))
+        {
+            height = transform.InverseTransformPoint(hit.point).y;
+            return true;
+        }
+
+        height = 0f;
+        return false;
+    }
+
+    private float GetExclusionWeight(Vector3 worldPosition)
+    {
+        Vector3 bottom = worldPosition + Vector3.down * 50f;
+        Vector3 top = worldPosition + Vector3.up * 50f;
+
+        if (Physics.CheckCapsule(bottom, top, 0.01f, exclusionLayer, QueryTriggerInteraction.Collide))
+        {
+            return 1f;
+        }
+
+        const int steps = 8;
+
+        for (int i = 1; i <= steps; i++)
+        {
+            float radius =
+                exclusionBlendDistance * i / steps;
+
+            if (Physics.CheckCapsule(
+                    bottom,
+                    top,
+                    radius,
+                    exclusionLayer,
+                    QueryTriggerInteraction.Collide))
+            {
+                float t = (float)i / steps;
+
+                return 1f - Mathf.SmoothStep(0f, 1f, t);
+            }
+        }
+
+        return 0f;
+    }
+
+    private float GetVertexHeight(int index)
+    {
+        float ground = _groundHeights[index] + 0.03f;
+        float snow = _snowHeights[index];
+
+        float verticalScale = transform.TransformVector(Vector3.up).magnitude;
+
+        verticalScale = Mathf.Max(verticalScale, 0.0001f);
+
+        if (snow <= 0.0001f)
+        {
+            return ground - clearDepthOffset / verticalScale;
+        }
+
+        return ground + snow / verticalScale;
     }
 
     public void ModifySnow(Vector3 worldPosition, float radius, float amount)
@@ -146,36 +261,49 @@ public class SnowSurface : MonoBehaviour
         if (_mesh == null || radius <= 0f)
             return;
 
-        Vector3 local = transform.InverseTransformPoint(worldPosition);
-
         bool changed = false;
 
         for (int i = 0; i < _vertices.Length; i++)
         {
-            float dx = _vertices[i].x - local.x;
-            float dz = _vertices[i].z - local.z;
-
-            float distance = Mathf.Sqrt(dx * dx + dz * dz);
-
-            if (distance > radius)
+            if (!_validVertices[i] || _exclusionWeights[i] >= 0.999f)
                 continue;
 
-            float falloff = Mathf.Clamp01((1f - distance / radius) * 3f);
+            Vector3 vertexWorld = transform.TransformPoint(_vertices[i]);
 
-            float newHeight = Mathf.Clamp(_heights[i] + amount * falloff, 0f, maxSnowDepth);
+            float dx = vertexWorld.x - worldPosition.x;
+            float dz = vertexWorld.z - worldPosition.z;
 
-            if (_heights[i] == newHeight)
+            float sqrDistance = dx * dx + dz * dz;
+
+            if (sqrDistance > radius * radius)
                 continue;
 
-            _heights[i] = newHeight;
-            _vertices[i].y = GetVertexHeight(newHeight);
+            float distance = Mathf.Sqrt(sqrDistance);
+
+            float falloff = Mathf.Clamp01(
+                (1f - distance / radius) * 3f
+            );
+
+            float influence = 1f - _exclusionWeights[i];
+
+            float newDepth = Mathf.Clamp(_snowHeights[i] + amount * falloff * influence, 0f, maxSnowDepth);
+
+            if (_snowHeights[i] == newDepth)
+                continue;
+
+            _snowHeights[i] = newDepth;
+
+            _vertices[i].y = GetVertexHeight(i);
 
             changed = true;
         }
 
-        if (!changed)
-            return;
+        if (changed)
+            UpdateMesh();
+    }
 
+    private void UpdateMesh()
+    {
         _mesh.vertices = _vertices;
         _mesh.RecalculateNormals();
         _mesh.RecalculateBounds();
@@ -183,37 +311,43 @@ public class SnowSurface : MonoBehaviour
 
     private void Update()
     {
-        if (mainCamera == null || _mesh == null)
+        if (!enableDebugBrush ||
+            mainCamera == null ||
+            _mesh == null)
+        {
             return;
-
-        Vector2 mousePosition = _inputActions.Player.Point.ReadValue<Vector2>();
+        }
 
         bool remove = _inputActions.Player.RemoveSnow.IsPressed();
-
         bool add = _inputActions.Player.AddSnow.IsPressed();
 
         if (!remove && !add)
             return;
 
+        Vector2 mousePosition = _inputActions.Player.Point.ReadValue<Vector2>();
+
         Ray ray = mainCamera.ScreenPointToRay(mousePosition);
 
-        Vector3 groundPosition = transform.TransformPoint(new Vector3(0f, groundLevel, 0f));
-
-        Plane groundPlane = new Plane(transform.up, groundPosition);
-
-        if (groundPlane.Raycast(ray, out float distance))
+        if (Physics.Raycast(ray, out RaycastHit hit, 1000f, groundLayer, QueryTriggerInteraction.Ignore))
         {
-            Vector3 point = ray.GetPoint(distance);
-
             float amount = brushStrength * Time.deltaTime;
 
-            ModifySnow(point, brushRadius, remove ? -amount : amount);
+            ModifySnow(hit.point, brushRadius, remove ? -amount : amount);
         }
     }
 
-    private void OnDestroy()
+    private void OnDrawGizmosSelected()
     {
-        _inputActions?.Dispose();
+        Matrix4x4 previousMatrix = Gizmos.matrix;
+
+        Gizmos.matrix = transform.localToWorldMatrix;
+        Gizmos.color = Color.cyan;
+        Gizmos.DrawWireCube(Vector3.zero, new Vector3(BaseSize, 0.02f, BaseSize));
+        Gizmos.matrix = previousMatrix;
+    }
+
+    private void ReleaseMesh()
+    {
         if (_mesh == null)
             return;
 
@@ -221,5 +355,12 @@ public class SnowSurface : MonoBehaviour
             Destroy(_mesh);
         else
             DestroyImmediate(_mesh);
+
+        _mesh = null;
+    }
+
+    private void OnDestroy()
+    {
+        ReleaseMesh();
     }
 }

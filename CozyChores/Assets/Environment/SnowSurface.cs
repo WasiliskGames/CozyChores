@@ -7,30 +7,26 @@ public class SnowSurface : MonoBehaviour
 {
     private const float BaseSize = 10f;
 
-    [Header("Mesh Settings")]
-    [Min(0.01f)]
-    [SerializeField] private float cellSize = 0.05f;
+    [Header("Mesh Settings")] [Min(0.01f)] [SerializeField]
+    private float cellSize = 0.05f;
 
-    [Min(2)]
-    [SerializeField] private int maxResolution = 512;
+    [Min(2)] [SerializeField] private int maxResolution = 512;
 
     [SerializeField] private Material snowMaterial;
 
-    [Header("Snow Settings")]
-    [Min(0f)]
-    [SerializeField] private float snowDepth = 0.25f;
+    [Header("Snow Settings")] [Min(0f)] [SerializeField]
+    private float snowDepth = 0.25f;
 
-    [Min(0f)]
-    [SerializeField] private float maxSnowDepth = 2f;
+    [Min(0f)] [SerializeField] private float maxSnowDepth = 2f;
 
-    [Min(0.001f)]
-    [SerializeField] private float clearDepthOffset = 0.05f;
+    [Min(0.001f)] [SerializeField] private float clearDepthOffset = 0.05f;
 
-    [Header("Ground Detection")]
-    [SerializeField] private LayerMask groundLayer;
+    [Header("Ground Detection")] [SerializeField]
+    private LayerMask groundLayer;
 
-    [Header("Snow Exclusion Settings")]
-    [SerializeField, Min(0.001f)] private float compressedSnowDepth = 0.02f;
+    [Header("Snow Exclusion Settings")] [SerializeField, Min(0.001f)]
+    private float compressedSnowDepth = 0.02f;
+
     [SerializeField, Min(0.01f)] private float exclusionBlendDistance = 0.3f;
     private float[] _exclusionWeights;
     [SerializeField] private LayerMask exclusionLayer;
@@ -38,8 +34,8 @@ public class SnowSurface : MonoBehaviour
     [SerializeField] private float raycastStartHeight = 50f;
     [SerializeField] private float raycastDistance = 100f;
 
-    [Header("Debug Brush")]
-    [SerializeField] private bool enableDebugBrush = true;
+    [Header("Debug Brush")] [SerializeField]
+    private bool enableDebugBrush = true;
 
     [SerializeField] private float brushRadius = 0.4f;
     [SerializeField] private float brushStrength = 1f;
@@ -84,7 +80,7 @@ public class SnowSurface : MonoBehaviour
 
         GenerateMesh();
     }
-    
+
     public void GenerateMesh()
     {
         ReleaseMesh();
@@ -114,8 +110,7 @@ public class SnowSurface : MonoBehaviour
 
         Vector2[] uv = new Vector2[vertexCount];
 
-        int[] triangles =
-            new int[_resolutionX * _resolutionZ * 6];
+        int[] triangles = new int[_resolutionX * _resolutionZ * 6];
 
         for (int z = 0; z < countZ; z++)
         {
@@ -126,16 +121,16 @@ public class SnowSurface : MonoBehaviour
                 float localZ = z * _stepZ - BaseSize / 2f;
                 Vector3 localPosition = new Vector3(localX, 0f, localZ);
                 Vector3 worldPosition = transform.TransformPoint(localPosition);
-                
+
                 bool hasGround = TryGetGroundHeight(worldPosition, out float groundY);
                 _groundHeights[i] = groundY;
                 Vector3 groundPoint = transform.TransformPoint(new Vector3(localX, groundY, localZ));
-                
+
                 _validVertices[i] = hasGround;
                 _exclusionWeights[i] = hasGround ? GetExclusionWeight(groundPoint) : 0f;
                 _snowHeights[i] = hasGround ? Mathf.Lerp(snowDepth, compressedSnowDepth, _exclusionWeights[i]) : 0f;
                 _vertices[i] = new Vector3(localX, GetVertexHeight(i), localZ);
-                
+
                 uv[i] = new Vector2((float)x / _resolutionX, (float)z / _resolutionZ);
             }
         }
@@ -151,18 +146,14 @@ public class SnowSurface : MonoBehaviour
                 int c = a + countX;
                 int d = c + 1;
 
-                if (_validVertices[a] &&
-                    _validVertices[c] &&
-                    _validVertices[b])
+                if (_validVertices[a] && _validVertices[c] && _validVertices[b])
                 {
                     triangles[t++] = a;
                     triangles[t++] = c;
                     triangles[t++] = b;
                 }
 
-                if (_validVertices[b] &&
-                    _validVertices[c] &&
-                    _validVertices[d])
+                if (_validVertices[b] && _validVertices[c] && _validVertices[d])
                 {
                     triangles[t++] = b;
                     triangles[t++] = c;
@@ -220,15 +211,9 @@ public class SnowSurface : MonoBehaviour
 
         for (int i = 1; i <= steps; i++)
         {
-            float radius =
-                exclusionBlendDistance * i / steps;
+            float radius = exclusionBlendDistance * i / steps;
 
-            if (Physics.CheckCapsule(
-                    bottom,
-                    top,
-                    radius,
-                    exclusionLayer,
-                    QueryTriggerInteraction.Collide))
+            if (Physics.CheckCapsule(bottom, top, radius, exclusionLayer, QueryTriggerInteraction.Collide))
             {
                 float t = (float)i / steps;
 
@@ -280,9 +265,7 @@ public class SnowSurface : MonoBehaviour
 
             float distance = Mathf.Sqrt(sqrDistance);
 
-            float falloff = Mathf.Clamp01(
-                (1f - distance / radius) * 3f
-            );
+            float falloff = Mathf.Clamp01((1f - distance / radius) * 3f);
 
             float influence = 1f - _exclusionWeights[i];
 
@@ -311,9 +294,7 @@ public class SnowSurface : MonoBehaviour
 
     private void Update()
     {
-        if (!enableDebugBrush ||
-            mainCamera == null ||
-            _mesh == null)
+        if (!enableDebugBrush || mainCamera == null || _mesh == null)
         {
             return;
         }

@@ -13,6 +13,11 @@ public sealed class PlayerMovement : MonoBehaviour
     [SerializeField, Min(0f)] private float rotationSpeed = 480f;
     [SerializeField, Range(0f, 180f)] private float moveAngle = 50f;
 
+    [Header("Snow Movement")]
+    [SerializeField, Min(0f)] private float slowdownStartDepth = 0.1f;
+    [SerializeField, Min(0f)] private float fullSlowdownDepth = 0.7f;
+    [SerializeField, Range(0.1f, 1f)] private float deepSnowSpeedMultiplier = 0.5f;
+
     [Header("Gravity Settings")] [SerializeField]
     private float gravity = -20f;
 
@@ -20,8 +25,12 @@ public sealed class PlayerMovement : MonoBehaviour
 
     private CharacterController _controller;
     private PlayerInputReader _inputReader;
+    private SnowSurface _snowSurface;
 
     private float _verticalVelocity;
+
+    public float SnowResistance { get; private set; }
+    public float SnowSpeedMultiplier => Mathf.Lerp(1f, deepSnowSpeedMultiplier, SnowResistance);
 
     public Vector3 Forward => direction.forward;
 
@@ -33,6 +42,9 @@ public sealed class PlayerMovement : MonoBehaviour
     {
         _controller = GetComponent<CharacterController>();
         _inputReader = GetComponent<PlayerInputReader>();
+
+        if (TryGetComponent(out PlayerShovel shovel))
+            _snowSurface = shovel.Surface;
     }
 
     private void Update()
@@ -71,6 +83,16 @@ public sealed class PlayerMovement : MonoBehaviour
             _verticalVelocity += gravity * deltaTime;
     }
 
+    private float GetSnowResistance()
+    {
+        if (_snowSurface == null || !_snowSurface.isActiveAndEnabled)
+            return 0f;
+
+        float depth = _snowSurface.GetSnowDepth(transform.position);
+        float endDepth = Mathf.Max(fullSlowdownDepth, slowdownStartDepth + 0.001f);
+        return Mathf.InverseLerp(slowdownStartDepth, endDepth, depth);
+    }
+
     private void Move(Vector3 moveDirection, float deltaTime)
     {
         float angle = Vector3.Angle(direction.forward, moveDirection);
@@ -78,7 +100,8 @@ public sealed class PlayerMovement : MonoBehaviour
         if (angle > moveAngle)
             moveDirection = Vector3.zero;
 
-        Vector3 velocity = moveDirection * moveSpeed;
+        SnowResistance = moveDirection.sqrMagnitude > 0f ? GetSnowResistance() : 0f;
+        Vector3 velocity = moveDirection * (moveSpeed * SnowSpeedMultiplier);
 
         velocity.y = _verticalVelocity;
 

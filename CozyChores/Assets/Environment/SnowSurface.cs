@@ -391,6 +391,39 @@ public class SnowSurface : MonoBehaviour
         return Mathf.Min(potentialVolume, availableVolume);
     }
     
+    public float GetSnowDepth(Vector3 worldPosition)
+    {
+        if (_mesh == null)
+            return 0f;
+
+        Vector3 local = transform.InverseTransformPoint(worldPosition);
+        float halfSize = BaseSize * 0.5f;
+        if (Mathf.Abs(local.x) > halfSize || Mathf.Abs(local.z) > halfSize)
+            return 0f;
+
+        float gridX = Mathf.Clamp((local.x + halfSize) / _stepX, 0f, _resolutionX);
+        float gridZ = Mathf.Clamp((local.z + halfSize) / _stepZ, 0f, _resolutionZ);
+        int x = Mathf.Min(Mathf.FloorToInt(gridX), _resolutionX - 1);
+        int z = Mathf.Min(Mathf.FloorToInt(gridZ), _resolutionZ - 1);
+        int a = z * (_resolutionX + 1) + x;
+        int b = a + 1;
+        int c = a + _resolutionX + 1;
+        int d = c + 1;
+        
+        float u = gridX - x;
+        float v = gridZ - z;
+        if (!_validVertices[b] || !_validVertices[c])
+            return 0f;
+
+        if (u + v <= 1f && _validVertices[a])
+            return _snowHeights[a] * (1f - u - v) + _snowHeights[b] * u + _snowHeights[c] * v;
+
+        if (u + v >= 1f && _validVertices[d])
+            return _snowHeights[d] * (u + v - 1f) + _snowHeights[b] * (1f - v) + _snowHeights[c] * (1f - u);
+
+        return 0f;
+    }
+
     public bool TryGetSurfacePoint(Vector3 worldPosition, out Vector3 surfacePoint)
     {
         surfacePoint = worldPosition;

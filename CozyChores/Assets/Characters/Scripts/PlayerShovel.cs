@@ -18,6 +18,7 @@ public sealed class PlayerShovel : MonoBehaviour
     private PlayerInputReader _inputReader;
     private Vector3 _previousPosition;
 
+    public SnowSurface Surface => snowSurface;
     public float Load { get; private set; }
     public float Capacity => capacity;
     public float FillRatio => Mathf.Clamp01(Load / capacity);

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 
 [RequireComponent(typeof(PlayerInputReader))]
@@ -24,6 +24,7 @@ public sealed class PlayerShovel : MonoBehaviour
     public float AvailableVolume => Mathf.Max(0f, capacity - Load);
     public bool IsFull => Load >= capacity;
     public bool IsEmpty => Load <= 0f;
+    public bool IsThrowing { get; private set; }
     public bool IsDigging { get; private set; }
 
     public event Action<Vector3, Vector3, float> SnowCleared;
@@ -45,7 +46,7 @@ public sealed class PlayerShovel : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!_inputReader.IsDigging || IsFull)
+        if (!_inputReader.IsDigging || IsFull || IsThrowing)
         {
             IsDigging = false;
             return;
@@ -89,6 +90,27 @@ public sealed class PlayerShovel : MonoBehaviour
 
         Load = newLoad;
         LoadChanged?.Invoke(FillRatio);
+    }
+
+    public bool TryBeginThrow()
+    {
+        if (IsThrowing || IsEmpty || !isActiveAndEnabled)
+            return false;
+
+        IsDigging = false;
+        IsThrowing = true;
+        return true;
+    }
+
+    public void FinishThrow(bool success)
+    {
+        if (!IsThrowing)
+            return;
+
+        IsThrowing = false;
+
+        if (success)
+            Empty();
     }
 
     public void Empty()

@@ -38,13 +38,20 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _1: 0.75
+    - _ClearNoiseStrength: 0.1
+    - _ClearStrength: 0.75
     - _QueueControl: 0
     - _QueueOffset: 0
     - _ScreenSpaceReflections: 1
     - _ScreenSpaceReflectionsContributeTransparent: 1
+    - _SlopeStrength: 2.5
     m_Colors:
+    - _ClearedSnowColor: {r: 0.6763973, g: 0.7838693, b: 0.8962264, a: 1}
+    - _SlopeTint: {r: 0.6107155, g: 0.7086783, b: 0.8867924, a: 1}
     - _SnowColor_1: {r: 0.8443396, g: 0.97807604, b: 1, a: 1}
     - _SnowColor_2: {r: 0.9919287, g: 0.9481132, b: 1, a: 1}
+    - _White: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &6472681569740989029

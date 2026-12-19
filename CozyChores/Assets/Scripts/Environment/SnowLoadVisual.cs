@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 public sealed class SnowLoadVisual : MonoBehaviour
 {
@@ -36,8 +36,15 @@ public sealed class SnowLoadVisual : MonoBehaviour
         _scaleVelocity = Vector3.zero;
     }
 
-    private void Update()
+    private void LateUpdate()
     {
+        if (shovel.IsThrowing)
+        {
+            snowModel.localScale = Vector3.zero;
+            _scaleVelocity = Vector3.zero;
+            return;
+        }
+
         snowModel.localScale = Vector3.SmoothDamp(snowModel.localScale, _targetScale, ref _scaleVelocity, smoothTime);
     }
 

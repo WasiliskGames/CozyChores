@@ -7,6 +7,11 @@ public class SnowSurface : MonoBehaviour
 {
     private const float BaseSize = 10f;
 
+    [Header("Snow Deposit")]
+    [SerializeField, Min(0.1f)] private float depositRadius = 1.4f;
+    [SerializeField, Min(0.01f)] private float depositRadiusStep = 0.2f;
+    [SerializeField, Min(1)] private int depositAttempts = 5;
+
     [Header("Mesh Settings")] [Min(0.01f)] [SerializeField]
     private float cellSize = 0.05f;
 
@@ -391,6 +396,104 @@ public class SnowSurface : MonoBehaviour
         return Mathf.Min(potentialVolume, availableVolume);
     }
     
+    public bool TryGetSurfacePoint(Vector3 worldPosition, out Vector3 surfacePoint)
+    {
+        surfacePoint = worldPosition;
+
+        if (_mesh == null)
+            return false;
+
+        Vector3 local = transform.InverseTransformPoint(worldPosition);
+
+        if (Mathf.Abs(local.x) > BaseSize * 0.5f || Mathf.Abs(local.z) > BaseSize * 0.5f)
+            return false;
+
+        int index = GetGridZ(local.z) * (_resolutionX + 1) + GetGridX(local.x);
+
+        if (!_validVertices[index] || _exclusionWeights[index] >= 0.999f)
+            return false;
+
+        local.y = Mathf.Max(_groundHeights[index], _vertices[index].y);
+        surfacePoint = transform.TransformPoint(local);
+        return true;
+    }
+
+    public bool TryDepositSnow(Vector3 position, float volume)
+    {
+        if (volume <= 0f || !TryGetSurfacePoint(position, out _))
+            return false;
+
+        for (int i = 0; i < depositAttempts; i++)
+        {
+            if (TryDeposit(position, volume, depositRadius + i * depositRadiusStep))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool TryDeposit(Vector3 position, float volume, float radius)
+    {
+        Vector3 local = transform.InverseTransformPoint(position);
+        float scaleX = transform.TransformVector(Vector3.right).magnitude;
+        float scaleZ = transform.TransformVector(Vector3.forward).magnitude;
+
+        if (scaleX < 0.0001f || scaleZ < 0.0001f)
+            return false;
+
+        int minX = GetGridX(local.x - radius / scaleX);
+        int maxX = GetGridX(local.x + radius / scaleX);
+        int minZ = GetGridZ(local.z - radius / scaleZ);
+        int maxZ = GetGridZ(local.z + radius / scaleZ);
+
+        int countX = _resolutionX + 1;
+        float cellArea = _stepX * scaleX * _stepZ * scaleZ;
+        double availableVolume = 0d;
+
+        // Only change the mesh if the entire load fits.
+        for (int z = minZ; z <= maxZ; z++)
+        {
+            for (int x = minX; x <= maxX; x++)
+            {
+                int index = z * countX + x;
+                _targetDepths[index] = 0f;
+
+                if (!_validVertices[index] || _exclusionWeights[index] >= 0.999f)
+                    continue;
+
+                Vector3 offset = transform.TransformPoint(_vertices[index]) - position;
+                float distanceSquared = offset.x * offset.x + offset.z * offset.z;
+                float weight = Mathf.Clamp01(1f - distanceSquared / (radius * radius));
+                float headroom = Mathf.Max(0f, maxSnowDepth - _snowHeights[index]);
+
+                _targetDepths[index] = headroom * weight * weight * (1f - _exclusionWeights[index]);
+                availableVolume += _targetDepths[index] * cellArea;
+            }
+        }
+
+        if (availableVolume < volume)
+            return false;
+
+        float ratio = (float)(volume / availableVolume);
+
+        for (int z = minZ; z <= maxZ; z++)
+        {
+            for (int x = minX; x <= maxX; x++)
+            {
+                int index = z * countX + x;
+
+                if (_targetDepths[index] <= 0f)
+                    continue;
+
+                _snowHeights[index] = Mathf.Min(maxSnowDepth, _snowHeights[index] + _targetDepths[index] * ratio);
+                UpdateVertex(index);
+            }
+        }
+
+        UpdateMesh();
+        return true;
+    }
+
     private void UpdateVertex(int index)
     {
         _vertices[index].y = GetVertexHeight(index);

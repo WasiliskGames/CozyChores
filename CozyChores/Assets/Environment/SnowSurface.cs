@@ -23,20 +23,20 @@ public class SnowSurface : MonoBehaviour
     private float snowDepth = 0.25f;
 
     [Min(0f)] [SerializeField] private float maxSnowDepth = 2f;
-    [Min(0.001f)] [SerializeField] private float clearDepthOffset = 0.05f;
-    [SerializeField, Min(0.001f)] private float minimumVisualDepth = 0.03f;
+    private const float GroundClearance = 0.001f;
 
-    [Header("Snow Clearing")] [SerializeField, Range(0f, 0.95f)]
+    [Header("Snow Clearing")]
+    [Tooltip("Snow left after shoveling, in meters. Set to zero to expose the ground.")]
+    [SerializeField, Min(0f)] private float remainingSnowDepth = 0.001f;
+
+    [SerializeField, Range(0f, 0.95f)]
     private float clearCenterRatio = 0.5f;
 
     [Header("Ground Detection")] [SerializeField]
     private LayerMask groundLayer;
 
-    [Header("Snow Exclusion Settings")] [SerializeField, Min(0.001f)]
-    private float compressedSnowDepth = 0.02f;
-
+    [Header("Snow Exclusion Settings")]
     [SerializeField, Min(0.01f)] private float exclusionBlendDistance = 0.3f;
-    private float[] _exclusionWeights;
     [SerializeField] private LayerMask exclusionLayer;
 
     [SerializeField] private float raycastStartHeight = 50f;
@@ -97,8 +97,7 @@ public class SnowSurface : MonoBehaviour
             return new Color32(0, 0, 0, 255);
         
         float depth = _snowHeights[index];
-        float initialDepth = Mathf.Lerp(snowDepth, compressedSnowDepth, _exclusionWeights[index]);
-        float cleared = 1f - Mathf.InverseLerp(0f, Mathf.Max(initialDepth, 0.0001f), depth);
+        float cleared = 1f - Mathf.InverseLerp(0f, Mathf.Max(snowDepth, 0.0001f), depth);
         float drift = Mathf.InverseLerp(snowDepth, maxSnowDepth, depth);
 
         return new Color32((byte)Mathf.RoundToInt(cleared * 255f), 0, (byte)Mathf.RoundToInt(drift * 255f), 255);
@@ -131,7 +130,6 @@ public class SnowSurface : MonoBehaviour
         _vertexColors = new Color32[vertexCount];
 
         _validVertices = new bool[vertexCount];
-        _exclusionWeights = new float[vertexCount];
 
         Vector2[] uv = new Vector2[vertexCount];
 
@@ -152,8 +150,7 @@ public class SnowSurface : MonoBehaviour
                 Vector3 groundPoint = transform.TransformPoint(new Vector3(localX, groundY, localZ));
 
                 _validVertices[i] = hasGround;
-                _exclusionWeights[i] = hasGround ? GetExclusionWeight(groundPoint) : 0f;
-                _snowHeights[i] = hasGround ? Mathf.Lerp(snowDepth, compressedSnowDepth, _exclusionWeights[i]) : 0f;
+                _snowHeights[i] = hasGround ? snowDepth * (1f - GetExclusionWeight(groundPoint)) : 0f;
                 _vertices[i] = new Vector3(localX, GetVertexHeight(i), localZ);
                 _vertexColors[i] = GetVertexColor(i);
 
@@ -253,7 +250,7 @@ public class SnowSurface : MonoBehaviour
     private float GetVertexHeight(int index)
     {
         float ground = _groundHeights[index];
-        float snow = Mathf.Max(_snowHeights[index], minimumVisualDepth);
+        float snow = _snowHeights[index] > 0f ? _snowHeights[index] : -GroundClearance;
         float verticalScale = transform.TransformVector(Vector3.up).magnitude;
         verticalScale = Mathf.Max(verticalScale, 0.0001f);
 
@@ -269,7 +266,7 @@ public class SnowSurface : MonoBehaviour
 
         for (int i = 0; i < _vertices.Length; i++)
         {
-            if (!_validVertices[i] || _exclusionWeights[i] >= 0.999f)
+            if (!_validVertices[i])
                 continue;
 
             Vector3 vertexWorld = transform.TransformPoint(_vertices[i]);
@@ -286,9 +283,7 @@ public class SnowSurface : MonoBehaviour
 
             float falloff = Mathf.Clamp01((1f - distance / radius) * 3f);
 
-            float influence = 1f - _exclusionWeights[i];
-
-            float newDepth = Mathf.Clamp(_snowHeights[i] + amount * falloff * influence, 0f, maxSnowDepth);
+            float newDepth = Mathf.Clamp(_snowHeights[i] + amount * falloff, 0f, maxSnowDepth);
 
             if (_snowHeights[i] == newDepth)
                 continue;
@@ -333,6 +328,9 @@ public class SnowSurface : MonoBehaviour
         int countX = _resolutionX + 1;
 
         float cellArea = _stepX * scaleX * _stepZ * scaleZ;
+        float halfCellDiagonal = 0.5f * new Vector2(_stepX * scaleX, _stepZ * scaleZ).magnitude;
+        float clearRadius = Mathf.Min(radius * 0.95f, radius * clearCenterRatio + halfCellDiagonal);
+        float residualDepth = Mathf.Min(remainingSnowDepth, snowDepth);
         float potentialVolume = 0f;
 
         for (int z = minZ; z <= maxZ; z++)
@@ -346,9 +344,6 @@ public class SnowSurface : MonoBehaviour
                 if (!_validVertices[index])
                     continue;
 
-                if (_exclusionWeights[index] >= 0.999f)
-                    continue;
-
                 if (currentDepth <= 0f)
                     continue;
 
@@ -359,7 +354,7 @@ public class SnowSurface : MonoBehaviour
                 if (distance >= radius)
                     continue;
 
-                float targetDepth = GetClearDepth(distance, radius);
+                float targetDepth = Mathf.SmoothStep(residualDepth, snowDepth, Mathf.InverseLerp(clearRadius, radius, distance));
 
                 if (targetDepth >= currentDepth)
                     continue;
@@ -387,7 +382,7 @@ public class SnowSurface : MonoBehaviour
                 if (currentDepth == targetDepth)
                     continue;
 
-                _snowHeights[index] = Mathf.Lerp(currentDepth, targetDepth, ratio);
+                _snowHeights[index] = ratio >= 1f ? targetDepth : Mathf.Lerp(currentDepth, targetDepth, ratio);
                 UpdateVertex(index);
             }
         }
@@ -410,7 +405,7 @@ public class SnowSurface : MonoBehaviour
 
         int index = GetGridZ(local.z) * (_resolutionX + 1) + GetGridX(local.x);
 
-        if (!_validVertices[index] || _exclusionWeights[index] >= 0.999f)
+        if (!_validVertices[index])
             return false;
 
         local.y = Mathf.Max(_groundHeights[index], _vertices[index].y);
@@ -458,7 +453,7 @@ public class SnowSurface : MonoBehaviour
                 int index = z * countX + x;
                 _targetDepths[index] = 0f;
 
-                if (!_validVertices[index] || _exclusionWeights[index] >= 0.999f)
+                if (!_validVertices[index])
                     continue;
 
                 Vector3 offset = transform.TransformPoint(_vertices[index]) - position;
@@ -466,7 +461,7 @@ public class SnowSurface : MonoBehaviour
                 float weight = Mathf.Clamp01(1f - distanceSquared / (radius * radius));
                 float headroom = Mathf.Max(0f, maxSnowDepth - _snowHeights[index]);
 
-                _targetDepths[index] = headroom * weight * weight * (1f - _exclusionWeights[index]);
+                _targetDepths[index] = headroom * weight * weight;
                 availableVolume += _targetDepths[index] * cellArea;
             }
         }
@@ -498,14 +493,6 @@ public class SnowSurface : MonoBehaviour
     {
         _vertices[index].y = GetVertexHeight(index);
         _vertexColors[index] = GetVertexColor(index);
-    }
-
-    private float GetClearDepth(float distance, float radius)
-    {
-        float normalizedDistance = distance / radius;
-        float edgeFactor = Mathf.InverseLerp(clearCenterRatio, 1f, normalizedDistance);
-
-        return Mathf.SmoothStep(0f, snowDepth, edgeFactor);
     }
 
     private int GetGridX(float localX)

@@ -1,19 +1,33 @@
-﻿using UnityEngine;
+﻿using System;
+using UnityEngine;
 
 [RequireComponent(typeof(PlayerInputReader))]
 public sealed class PlayerShovel : MonoBehaviour
 {
-    [Header("References")] [SerializeField]
-    private SnowSurface snowSurface;
+    [Header("References")]
+    [SerializeField] private SnowSurface snowSurface;
     [SerializeField] private Transform shovelPoint;
-    [Header("Shovel Settings")] [SerializeField, Min(0.01f)]
-    private float shovelRadius = 0.96f;
-    [SerializeField, Min(0.01f)] private float shovelStrength = 2f;
-    [Header("Debug")] [SerializeField] private bool showGizmos = true;
+
+    [Header("Shovel Settings")]
+    [SerializeField, Min(0.01f)] private float shovelRadius = 0.96f;
+    [SerializeField, Min(0.01f)] private float capacity = 1.65f;
+
+    [Header("Debug")]
+    [SerializeField] private bool showGizmos = true;
 
     private PlayerInputReader _inputReader;
+    private Vector3 _previousPosition;
 
+    public float Load { get; private set; }
+    public float Capacity => capacity;
+    public float FillRatio => Mathf.Clamp01(Load / capacity);
+    public float AvailableVolume => Mathf.Max(0f, capacity - Load);
+    public bool IsFull => Load >= capacity;
+    public bool IsEmpty => Load <= 0f;
     public bool IsDigging { get; private set; }
+
+    public event Action<Vector3, Vector3, float> SnowCleared;
+    public event Action<float> LoadChanged;
 
     private void Awake()
     {
@@ -24,26 +38,63 @@ public sealed class PlayerShovel : MonoBehaviour
     {
         if (snowSurface == null || shovelPoint == null)
         {
-            Debug.LogError("Shovel references are not assigned.", this);
+            Debug.Log("Shovel are not assigned", this);
             enabled = false;
         }
     }
 
     private void LateUpdate()
     {
-        IsDigging = _inputReader.IsDigging;
+        if (!_inputReader.IsDigging || IsFull)
+        {
+            IsDigging = false;
+            return;
+        }
 
         if (!IsDigging)
-            return;
+            BeginDigging();
 
-        Dig(Time.deltaTime);
+        Dig();
     }
 
-    private void Dig(float deltaTime)
+    private void BeginDigging()
     {
-        float amount = shovelStrength * deltaTime;
+        IsDigging = true;
+        _previousPosition = shovelPoint.position;
+    }
 
-        snowSurface.ModifySnow(shovelPoint.position, shovelRadius, -amount);
+    private void Dig()
+    {
+        Vector3 currentPosition = shovelPoint.position;
+        float removedVolume = snowSurface.SweepSnow(_previousPosition, currentPosition, shovelRadius, AvailableVolume);
+        _previousPosition = currentPosition;
+
+        if (removedVolume <= 0f)
+            return;
+
+        SetLoad(Load + removedVolume);
+
+        if (IsFull)
+            IsDigging = false;
+
+        SnowCleared?.Invoke(currentPosition, shovelPoint.forward, removedVolume);
+    }
+
+    private void SetLoad(float value)
+    {
+        float newLoad = Mathf.Clamp(value, 0f, capacity);
+
+        if (Load == newLoad)
+            return;
+
+        Load = newLoad;
+        LoadChanged?.Invoke(FillRatio);
+    }
+
+    public void Empty()
+    {
+        IsDigging = false;
+        SetLoad(0f);
     }
 
     private void OnDisable()
@@ -56,7 +107,7 @@ public sealed class PlayerShovel : MonoBehaviour
         if (!showGizmos || shovelPoint == null)
             return;
 
-        Gizmos.color = IsDigging ? Color.green : Color.yellow;
+        Gizmos.color = IsFull ? Color.red : IsDigging ? Color.green : Color.yellow;
         Gizmos.DrawWireSphere(shovelPoint.position, shovelRadius);
         Gizmos.DrawLine(transform.position, shovelPoint.position);
     }

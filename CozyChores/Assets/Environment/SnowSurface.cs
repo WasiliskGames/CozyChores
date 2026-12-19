@@ -18,8 +18,11 @@ public class SnowSurface : MonoBehaviour
     private float snowDepth = 0.25f;
 
     [Min(0f)] [SerializeField] private float maxSnowDepth = 2f;
-
     [Min(0.001f)] [SerializeField] private float clearDepthOffset = 0.05f;
+    [SerializeField, Min(0.001f)] private float minimumVisualDepth = 0.03f;
+
+    [Header("Snow Clearing")] [SerializeField, Range(0f, 0.95f)]
+    private float clearCenterRatio = 0.5f;
 
     [Header("Ground Detection")] [SerializeField]
     private LayerMask groundLayer;
@@ -47,6 +50,8 @@ public class SnowSurface : MonoBehaviour
 
     private float[] _groundHeights;
     private float[] _snowHeights;
+    private float[] _targetDepths;
+    private Color32[] _vertexColors;
 
     private bool[] _validVertices;
 
@@ -81,6 +86,19 @@ public class SnowSurface : MonoBehaviour
         GenerateMesh();
     }
 
+    private Color32 GetVertexColor(int index)
+    {
+        if (!_validVertices[index])
+            return new Color32(0, 0, 0, 255);
+        
+        float depth = _snowHeights[index];
+        float initialDepth = Mathf.Lerp(snowDepth, compressedSnowDepth, _exclusionWeights[index]);
+        float cleared = 1f - Mathf.InverseLerp(0f, Mathf.Max(initialDepth, 0.0001f), depth);
+        float drift = Mathf.InverseLerp(snowDepth, maxSnowDepth, depth);
+
+        return new Color32((byte)Mathf.RoundToInt(cleared * 255f), 0, (byte)Mathf.RoundToInt(drift * 255f), 255);
+    }
+
     public void GenerateMesh()
     {
         ReleaseMesh();
@@ -104,6 +122,8 @@ public class SnowSurface : MonoBehaviour
 
         _groundHeights = new float[vertexCount];
         _snowHeights = new float[vertexCount];
+        _targetDepths = new float[vertexCount];
+        _vertexColors = new Color32[vertexCount];
 
         _validVertices = new bool[vertexCount];
         _exclusionWeights = new float[vertexCount];
@@ -130,6 +150,7 @@ public class SnowSurface : MonoBehaviour
                 _exclusionWeights[i] = hasGround ? GetExclusionWeight(groundPoint) : 0f;
                 _snowHeights[i] = hasGround ? Mathf.Lerp(snowDepth, compressedSnowDepth, _exclusionWeights[i]) : 0f;
                 _vertices[i] = new Vector3(localX, GetVertexHeight(i), localZ);
+                _vertexColors[i] = GetVertexColor(i);
 
                 uv[i] = new Vector2((float)x / _resolutionX, (float)z / _resolutionZ);
             }
@@ -226,17 +247,10 @@ public class SnowSurface : MonoBehaviour
 
     private float GetVertexHeight(int index)
     {
-        float ground = _groundHeights[index] + 0.03f;
-        float snow = _snowHeights[index];
-
+        float ground = _groundHeights[index];
+        float snow = Mathf.Max(_snowHeights[index], minimumVisualDepth);
         float verticalScale = transform.TransformVector(Vector3.up).magnitude;
-
         verticalScale = Mathf.Max(verticalScale, 0.0001f);
-
-        if (snow <= 0.0001f)
-        {
-            return ground - clearDepthOffset / verticalScale;
-        }
 
         return ground + snow / verticalScale;
     }
@@ -276,7 +290,7 @@ public class SnowSurface : MonoBehaviour
 
             _snowHeights[i] = newDepth;
 
-            _vertices[i].y = GetVertexHeight(i);
+            UpdateVertex(i);
 
             changed = true;
         }
@@ -285,9 +299,144 @@ public class SnowSurface : MonoBehaviour
             UpdateMesh();
     }
 
+    public float SweepSnow(Vector3 from, Vector3 to, float radius, float availableVolume)
+    {
+        if (_mesh == null || radius <= 0f || availableVolume <= 0f)
+            return 0f;
+
+        Vector3 localFrom = transform.InverseTransformPoint(from);
+        Vector3 localTo = transform.InverseTransformPoint(to);
+
+        float scaleX = transform.TransformVector(Vector3.right).magnitude;
+        float scaleZ = transform.TransformVector(Vector3.forward).magnitude;
+
+        if (scaleX < 0.0001f || scaleZ < 0.0001f)
+            return 0f;
+
+        float radiusX = radius / scaleX;
+        float radiusZ = radius / scaleZ;
+
+        int minX = GetGridX(Mathf.Min(localFrom.x, localTo.x) - radiusX);
+        int maxX = GetGridX(Mathf.Max(localFrom.x, localTo.x) + radiusX);
+
+        int minZ = GetGridZ(Mathf.Min(localFrom.z, localTo.z) - radiusZ);
+        int maxZ = GetGridZ(Mathf.Max(localFrom.z, localTo.z) + radiusZ);
+
+        Vector2 start = new Vector2(from.x, from.z);
+        Vector2 end = new Vector2(to.x, to.z);
+
+        int countX = _resolutionX + 1;
+
+        float cellArea = _stepX * scaleX * _stepZ * scaleZ;
+        float potentialVolume = 0f;
+
+        for (int z = minZ; z <= maxZ; z++)
+        {
+            for (int x = minX; x <= maxX; x++)
+            {
+                int index = z * countX + x;
+                float currentDepth = _snowHeights[index];
+                _targetDepths[index] = currentDepth;
+
+                if (!_validVertices[index])
+                    continue;
+
+                if (_exclusionWeights[index] >= 0.999f)
+                    continue;
+
+                if (currentDepth <= 0f)
+                    continue;
+
+                Vector3 worldVertex = transform.TransformPoint(_vertices[index]);
+                Vector2 point = new Vector2(worldVertex.x, worldVertex.z);
+                float distance = GetDistanceToSegment(point, start, end);
+
+                if (distance >= radius)
+                    continue;
+
+                float targetDepth = GetClearDepth(distance, radius);
+
+                if (targetDepth >= currentDepth)
+                    continue;
+
+                _targetDepths[index] = targetDepth;
+
+                potentialVolume += (currentDepth - targetDepth) * cellArea;
+            }
+        }
+
+        if (potentialVolume <= 0f)
+            return 0f;
+
+        float ratio = Mathf.Min(1f, availableVolume / potentialVolume);
+
+        for (int z = minZ; z <= maxZ; z++)
+        {
+            for (int x = minX; x <= maxX; x++)
+            {
+                int index = z * countX + x;
+
+                float currentDepth = _snowHeights[index];
+                float targetDepth = _targetDepths[index];
+
+                if (currentDepth == targetDepth)
+                    continue;
+
+                _snowHeights[index] = Mathf.Lerp(currentDepth, targetDepth, ratio);
+                UpdateVertex(index);
+            }
+        }
+
+        UpdateMesh();
+        return Mathf.Min(potentialVolume, availableVolume);
+    }
+    
+    private void UpdateVertex(int index)
+    {
+        _vertices[index].y = GetVertexHeight(index);
+        _vertexColors[index] = GetVertexColor(index);
+    }
+
+    private float GetClearDepth(float distance, float radius)
+    {
+        float normalizedDistance = distance / radius;
+        float edgeFactor = Mathf.InverseLerp(clearCenterRatio, 1f, normalizedDistance);
+
+        return Mathf.SmoothStep(0f, snowDepth, edgeFactor);
+    }
+
+    private int GetGridX(float localX)
+    {
+        float normalizedX = (localX + BaseSize * 0.5f) / _stepX;
+        return Mathf.Clamp(Mathf.RoundToInt(normalizedX), 0, _resolutionX);
+    }
+
+    private int GetGridZ(float localZ)
+    {
+        float normalizedZ = (localZ + BaseSize * 0.5f) / _stepZ;
+        return Mathf.Clamp(Mathf.RoundToInt(normalizedZ), 0, _resolutionZ);
+    }
+
+    private static float GetDistanceToSegment(Vector2 point, Vector2 start, Vector2 end)
+    {
+        Vector2 segment = end - start;
+        float lengthSquared = segment.sqrMagnitude;
+
+        if (lengthSquared < 0.000001f)
+            return Vector2.Distance(point, start);
+
+        float projection = Vector2.Dot(point - start, segment) / lengthSquared;
+        projection = Mathf.Clamp01(projection);
+        Vector2 closestPoint = start + segment * projection;
+
+        return Vector2.Distance(point, closestPoint);
+    }
+
     private void UpdateMesh()
     {
         _mesh.vertices = _vertices;
+        _mesh.colors32 = _vertexColors;
+
         _mesh.RecalculateNormals();
         _mesh.RecalculateBounds();
     }

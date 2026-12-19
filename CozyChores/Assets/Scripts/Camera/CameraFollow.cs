@@ -45,7 +45,7 @@ public class CameraFollow : MonoBehaviour
     {
         if (target == null || inputReader == null)
         {
-            Debug.LogError("Camera are not assigned", this);
+            Debug.Log("Camera are not assigned", this);
             enabled = false;
             return;
         }

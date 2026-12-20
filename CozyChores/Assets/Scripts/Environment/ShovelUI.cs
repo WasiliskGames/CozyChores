@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+using TMPro;
+using UnityEngine;
 using UnityEngine.UI;
 
 [RequireComponent(typeof(CanvasGroup))]
@@ -7,6 +8,7 @@ public sealed class ShovelUI : MonoBehaviour
     [Header("References")]
     [SerializeField] private PlayerShovel shovel;
     [SerializeField] private Image fillImage;
+    [SerializeField] private TMP_Text fillText;
 
     [Header("Colors")]
     [SerializeField] private Color normalColor = Color.white;
@@ -76,5 +78,8 @@ public sealed class ShovelUI : MonoBehaviour
     {
         fillImage.fillAmount = fillRatio;
         fillImage.color = fillRatio >= 1f ? fullColor : normalColor;
+
+        if (fillText != null)
+            fillText.SetText("{0}%", Mathf.FloorToInt(fillRatio * 100f));
     }
 }

@@ -7,6 +7,9 @@ public class SnowSurface : MonoBehaviour
 {
     private const float BaseSize = 10f;
 
+    [Header("References")]
+    [SerializeField] private SnowYardZones yardZones;
+
     [Header("Snow Deposit")]
     [SerializeField, Min(0.1f)] private float depositRadius = 1.4f;
     [SerializeField, Min(0.01f)] private float depositRadiusStep = 0.2f;
@@ -55,6 +58,7 @@ public class SnowSurface : MonoBehaviour
 
     private float[] _groundHeights;
     private float[] _snowHeights;
+    private float[] _buildHeights;
     private float[] _targetDepths;
     private Color32[] _vertexColors;
 
@@ -67,6 +71,8 @@ public class SnowSurface : MonoBehaviour
     private float _stepZ;
 
     private InputSystem_Actions _inputActions;
+
+    public event System.Action MeshGenerated;
 
     private void Awake()
     {
@@ -96,7 +102,7 @@ public class SnowSurface : MonoBehaviour
         if (!_validVertices[index])
             return new Color32(0, 0, 0, 255);
         
-        float depth = _snowHeights[index];
+        float depth = _snowHeights[index] + _buildHeights[index];
         float cleared = 1f - Mathf.InverseLerp(0f, Mathf.Max(snowDepth, 0.0001f), depth);
         float drift = Mathf.InverseLerp(snowDepth, maxSnowDepth, depth);
 
@@ -126,10 +132,13 @@ public class SnowSurface : MonoBehaviour
 
         _groundHeights = new float[vertexCount];
         _snowHeights = new float[vertexCount];
+        _buildHeights = new float[vertexCount];
         _targetDepths = new float[vertexCount];
         _vertexColors = new Color32[vertexCount];
 
         _validVertices = new bool[vertexCount];
+        if (yardZones != null)
+            yardZones.BeginSurvey(vertexCount, Mathf.Min(remainingSnowDepth, snowDepth), worldWidth * worldLength / (_resolutionX * _resolutionZ));
 
         Vector2[] uv = new Vector2[vertexCount];
 
@@ -151,6 +160,9 @@ public class SnowSurface : MonoBehaviour
 
                 _validVertices[i] = hasGround;
                 _snowHeights[i] = hasGround ? snowDepth * (1f - GetExclusionWeight(groundPoint)) : 0f;
+                if (hasGround && yardZones != null)
+                    yardZones.Survey(i, groundPoint, _snowHeights[i]);
+
                 _vertices[i] = new Vector3(localX, GetVertexHeight(i), localZ);
                 _vertexColors[i] = GetVertexColor(i);
 
@@ -198,12 +210,17 @@ public class SnowSurface : MonoBehaviour
         _mesh.vertices = _vertices;
         _mesh.triangles = triangles;
         _mesh.uv = uv;
+        _mesh.colors32 = _vertexColors;
 
         _mesh.RecalculateNormals();
         _mesh.RecalculateBounds();
 
         GetComponent<MeshFilter>().sharedMesh = _mesh;
         GetComponent<MeshRenderer>().sharedMaterial = snowMaterial;
+        if (yardZones != null)
+            yardZones.EndSurvey();
+
+        MeshGenerated?.Invoke();
     }
 
     private bool TryGetGroundHeight(Vector3 worldPosition, out float height)
@@ -250,7 +267,8 @@ public class SnowSurface : MonoBehaviour
     private float GetVertexHeight(int index)
     {
         float ground = _groundHeights[index];
-        float snow = _snowHeights[index] > 0f ? _snowHeights[index] : -GroundClearance;
+        float depth = _snowHeights[index] + _buildHeights[index];
+        float snow = depth > 0f ? depth : -GroundClearance;
         float verticalScale = transform.TransformVector(Vector3.up).magnitude;
         verticalScale = Mathf.Max(verticalScale, 0.0001f);
 
@@ -288,7 +306,7 @@ public class SnowSurface : MonoBehaviour
             if (_snowHeights[i] == newDepth)
                 continue;
 
-            _snowHeights[i] = newDepth;
+            SetDepth(i, newDepth);
 
             UpdateVertex(i);
 
@@ -382,7 +400,7 @@ public class SnowSurface : MonoBehaviour
                 if (currentDepth == targetDepth)
                     continue;
 
-                _snowHeights[index] = ratio >= 1f ? targetDepth : Mathf.Lerp(currentDepth, targetDepth, ratio);
+                SetDepth(index, ratio >= 1f ? targetDepth : Mathf.Lerp(currentDepth, targetDepth, ratio));
                 UpdateVertex(index);
             }
         }
@@ -446,10 +464,62 @@ public class SnowSurface : MonoBehaviour
         return true;
     }
 
+    public void AdjustBuildPile(Vector3 center, float radius, float heightDelta)
+    {
+        if (_mesh == null || radius <= 0f || heightDelta == 0f)
+            return;
+
+        Vector3 local = transform.InverseTransformPoint(center);
+        float scaleX = transform.TransformVector(Vector3.right).magnitude;
+        float scaleZ = transform.TransformVector(Vector3.forward).magnitude;
+        if (scaleX < 0.0001f || scaleZ < 0.0001f)
+            return;
+
+        int minX = GetGridX(local.x - radius / scaleX);
+        int maxX = GetGridX(local.x + radius / scaleX);
+        int minZ = GetGridZ(local.z - radius / scaleZ);
+        int maxZ = GetGridZ(local.z + radius / scaleZ);
+
+        for (int z = minZ; z <= maxZ; z++)
+        {
+            for (int x = minX; x <= maxX; x++)
+            {
+                int index = z * (_resolutionX + 1) + x;
+                if (!_validVertices[index])
+                    continue;
+
+                float weight = GetPileWeight(index, center, radius);
+                if (weight <= 0f)
+                    continue;
+
+                float height = _buildHeights[index] + heightDelta * weight;
+                _buildHeights[index] = height < 0.00001f ? 0f : height;
+                UpdateVertex(index);
+            }
+        }
+
+        UpdateMesh();
+    }
+
+    private float GetPileWeight(int index, Vector3 center, float radius)
+    {
+        Vector3 offset = transform.TransformPoint(_vertices[index]) - center;
+        float distanceSquared = offset.x * offset.x + offset.z * offset.z;
+        float weight = Mathf.Clamp01(1f - distanceSquared / (radius * radius));
+        return weight * weight;
+    }
+
     public bool TryDepositSnow(Vector3 position, float volume)
     {
         if (volume <= 0f || !TryGetSurfacePoint(position, out _))
             return false;
+
+        if (yardZones != null && yardZones.Accepts(position))
+        {
+            yardZones.Deposit(volume, _buildHeights, UpdateVertex);
+            UpdateMesh();
+            return true;
+        }
 
         for (int i = 0; i < depositAttempts; i++)
         {
@@ -489,12 +559,10 @@ public class SnowSurface : MonoBehaviour
                 if (!_validVertices[index])
                     continue;
 
-                Vector3 offset = transform.TransformPoint(_vertices[index]) - position;
-                float distanceSquared = offset.x * offset.x + offset.z * offset.z;
-                float weight = Mathf.Clamp01(1f - distanceSquared / (radius * radius));
+                float weight = GetPileWeight(index, position, radius);
                 float headroom = Mathf.Max(0f, maxSnowDepth - _snowHeights[index]);
 
-                _targetDepths[index] = headroom * weight * weight;
+                _targetDepths[index] = headroom * weight;
                 availableVolume += _targetDepths[index] * cellArea;
             }
         }
@@ -513,13 +581,21 @@ public class SnowSurface : MonoBehaviour
                 if (_targetDepths[index] <= 0f)
                     continue;
 
-                _snowHeights[index] = Mathf.Min(maxSnowDepth, _snowHeights[index] + _targetDepths[index] * ratio);
+                SetDepth(index, Mathf.Min(maxSnowDepth, _snowHeights[index] + _targetDepths[index] * ratio));
                 UpdateVertex(index);
             }
         }
 
         UpdateMesh();
         return true;
+    }
+
+    private void SetDepth(int index, float depth)
+    {
+        if (yardZones != null)
+            yardZones.TrackDepth(index, _snowHeights[index], depth);
+
+        _snowHeights[index] = depth;
     }
 
     private void UpdateVertex(int index)
@@ -557,6 +633,9 @@ public class SnowSurface : MonoBehaviour
 
     private void UpdateMesh()
     {
+        if (yardZones != null)
+            yardZones.RefreshProgress();
+
         _mesh.vertices = _vertices;
         _mesh.colors32 = _vertexColors;
 

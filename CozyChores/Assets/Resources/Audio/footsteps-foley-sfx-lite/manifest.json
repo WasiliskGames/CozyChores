@@ -1,0 +1,76 @@
+{
+ "pack": "Footsteps & Foley SFX Lite",
+ "version": "2.0",
+ "sample_rate": 44100,
+ "bit_depth": 16,
+ "channels": 1,
+ "formats": [
+  "wav",
+  "ogg"
+ ],
+ "path_pattern": "{fmt}/footsteps/<surface>/<surface>_<action>_NN.{fmt}",
+ "footsteps": {
+  "stone": {
+   "walk": [
+    "{fmt}/footsteps/stone/stone_walk_01.{fmt}",
+    "{fmt}/footsteps/stone/stone_walk_02.{fmt}",
+    "{fmt}/footsteps/stone/stone_walk_03.{fmt}"
+   ],
+   "run": [
+    "{fmt}/footsteps/stone/stone_run_01.{fmt}",
+    "{fmt}/footsteps/stone/stone_run_02.{fmt}",
+    "{fmt}/footsteps/stone/stone_run_03.{fmt}"
+   ]
+  },
+  "grass": {
+   "walk": [
+    "{fmt}/footsteps/grass/grass_walk_01.{fmt}",
+    "{fmt}/footsteps/grass/grass_walk_02.{fmt}",
+    "{fmt}/footsteps/grass/grass_walk_03.{fmt}"
+   ],
+   "run": [
+    "{fmt}/footsteps/grass/grass_run_01.{fmt}",
+    "{fmt}/footsteps/grass/grass_run_02.{fmt}",
+    "{fmt}/footsteps/grass/grass_run_03.{fmt}"
+   ]
+  },
+  "packed_snow": {
+   "walk": [
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_01.{fmt}",
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_02.{fmt}",
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_03.{fmt}",
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_04.{fmt}",
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_05.{fmt}",
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_06.{fmt}",
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_07.{fmt}",
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_08.{fmt}",
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_09.{fmt}",
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_10.{fmt}",
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_11.{fmt}",
+    "{fmt}/footsteps/packed_snow/packed_snow_walk_12.{fmt}"
+   ]
+  }
+ },
+ "foley": {
+  "snow_boot_knock": [
+   "{fmt}/foley/snow_boot_knock_01.{fmt}",
+   "{fmt}/foley/snow_boot_knock_02.{fmt}",
+   "{fmt}/foley/snow_boot_knock_03.{fmt}",
+   "{fmt}/foley/snow_boot_knock_04.{fmt}",
+   "{fmt}/foley/snow_boot_knock_05.{fmt}",
+   "{fmt}/foley/snow_boot_knock_06.{fmt}",
+   "{fmt}/foley/snow_boot_knock_07.{fmt}",
+   "{fmt}/foley/snow_boot_knock_08.{fmt}",
+   "{fmt}/foley/snow_boot_knock_09.{fmt}",
+   "{fmt}/foley/snow_boot_knock_10.{fmt}",
+   "{fmt}/foley/snow_boot_knock_11.{fmt}",
+   "{fmt}/foley/snow_boot_knock_12.{fmt}"
+  ]
+ },
+ "total_sounds": 36,
+ "new_in_v2": [
+  "packed_snow_walk",
+  "snow_boot_knock"
+ ],
+ "full_pack": "https://willosuna.itch.io/footsteps-foley-sfx"
+}

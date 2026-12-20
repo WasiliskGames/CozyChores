@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(Camera))]
@@ -27,6 +27,8 @@ public class CameraFollow : MonoBehaviour
     [SerializeField, Min(0.01f)] private float zoomStep = 0.86f;
     [SerializeField, Min(0.01f)] private float zoomSmoothTime = 0.35f;
 
+    private Transform _seat;
+    private float _seatZoom;
     private Camera _camera;
 
     private Vector3 _focus;
@@ -71,8 +73,17 @@ public class CameraFollow : MonoBehaviour
         UpdateCameraPosition();
     }
 
+    public void FocusOnSeat(Transform seat, float zoom)
+    {
+        _seat = seat;
+        _seatZoom = zoom;
+    }
+
     private void HandleZoomInput()
     {
+        if (_seat != null)
+            return;
+
         float scroll = inputReader.ZoomInput;
         if (Mathf.Approximately(scroll, 0f))
             return;
@@ -83,14 +94,14 @@ public class CameraFollow : MonoBehaviour
 
     private void UpdateFocus()
     {
-        Vector3 targetFocus = target.position + focusOffset;
+        Vector3 targetFocus = _seat != null ? _seat.position + _seat.up * 0.65f : target.position + focusOffset;
 
         _focus = Vector3.SmoothDamp(_focus, targetFocus, ref _focusVelocity, smoothTime);
     }
 
     private void UpdateZoom()
     {
-        _camera.orthographicSize = Mathf.SmoothDamp(_camera.orthographicSize, _targetZoom, ref _zoomVelocity, zoomSmoothTime);
+        _camera.orthographicSize = Mathf.SmoothDamp(_camera.orthographicSize, _seat != null ? _seatZoom : _targetZoom, ref _zoomVelocity, zoomSmoothTime);
     }
 
     private void UpdateCameraPosition()

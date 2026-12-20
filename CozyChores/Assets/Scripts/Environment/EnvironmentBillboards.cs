@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 [RequireComponent(typeof(Camera))]
 [DisallowMultipleComponent]
@@ -28,7 +29,7 @@ public sealed class EnvironmentBillboards : MonoBehaviour
         foreach (SpriteRenderer sprite in sprites)
         {
             Transform target = sprite.transform;
-            if (sprite.forceRenderingOff || IsSideFacing(target))
+            if (sprite.forceRenderingOff || sprite.shadowCastingMode == ShadowCastingMode.ShadowsOnly || IsSideFacing(target))
                 continue;
 
             if (target.childCount != 0 || target.TryGetComponent(out Collider _) ||

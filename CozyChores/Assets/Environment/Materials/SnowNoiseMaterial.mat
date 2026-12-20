@@ -9,11 +9,11 @@ Material:
   m_PrefabAsset: {fileID: 0}
   m_Name: SnowNoiseMaterial
   m_Shader: {fileID: -6465566751694194690, guid: f3a7bd09db101c645b463201a1b6b532, type: 3}
-  m_Parent: {fileID: 0}
+  m_Parent: {fileID: 2100000, guid: 53449839b524c954ca7c51f5d99f55d9, type: 2}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
   m_InvalidKeywords: []
-  m_LightmapFlags: 2
+  m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
@@ -23,35 +23,10 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs:
-    - unity_Lightmaps:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - unity_LightmapsInd:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - unity_ShadowMasks:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
+    m_TexEnvs: []
     m_Ints: []
-    m_Floats:
-    - _1: 0.75
-    - _ClearNoiseStrength: 0.1
-    - _ClearStrength: 0.75
-    - _QueueControl: 0
-    - _QueueOffset: 0
-    - _ScreenSpaceReflections: 1
-    - _ScreenSpaceReflectionsContributeTransparent: 1
-    - _SlopeStrength: 2.5
-    m_Colors:
-    - _ClearedSnowColor: {r: 0.6763973, g: 0.7838693, b: 0.8962264, a: 1}
-    - _SlopeTint: {r: 0.6107155, g: 0.7086783, b: 0.8867924, a: 1}
-    - _SnowColor_1: {r: 0.8443396, g: 0.97807604, b: 1, a: 1}
-    - _SnowColor_2: {r: 0.9919287, g: 0.9481132, b: 1, a: 1}
-    - _White: {r: 1, g: 1, b: 1, a: 1}
+    m_Floats: []
+    m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &6472681569740989029

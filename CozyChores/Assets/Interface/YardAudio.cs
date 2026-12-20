@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 [DefaultExecutionOrder(100)]
@@ -12,6 +13,11 @@ public sealed class YardAudio : MonoBehaviour
     [SerializeField] private AudioSource throwing;
     [SerializeField] private AudioSource pouring;
     [SerializeField] private AudioSource riding;
+
+    [Header("Footsteps")]
+    [SerializeField] private AudioClip snowStep;
+    [SerializeField, Range(0f, 1f)] private float stepVolume = 0.6f;
+    [SerializeField, Min(0.1f)] private float stepDistance = 1.5f;
 
     [Header("Tea")]
     [SerializeField] private AudioClip drinkTea;
@@ -38,6 +44,8 @@ public sealed class YardAudio : MonoBehaviour
     private bool _built;
     private bool _woodReady;
     private bool _finished;
+    private PlayerMovement _movement;
+    private float _stepDelay;
     private PlayerShovel _playerShovel;
     private SnowThrower _thrower;
     private SnowSlideRide _slide;
@@ -61,13 +69,14 @@ public sealed class YardAudio : MonoBehaviour
         _menu = menu;
         if (menu.Player != null)
         {
+            _movement = menu.Player.GetComponent<PlayerMovement>();
             _playerShovel = menu.Player.GetComponent<PlayerShovel>();
             _thrower = menu.Player.GetComponent<SnowThrower>();
             if (_thrower != null)
                 _slide = _thrower.FindSlide();
         }
 
-        YardGoals goals = menu.GetComponentInChildren<YardGoals>(true);
+        YardGoals goals = menu.Goals;
         if (goals == null)
             return;
 
@@ -174,6 +183,7 @@ public sealed class YardAudio : MonoBehaviour
 
     private void Update()
     {
+        UpdateFootsteps();
         bool indoors = _hearth != null && _hearth.isActiveAndEnabled && _hearth.Lit && _hearth.Viewing;
         if (indoors && !fire.isPlaying)
             fire.Play();
@@ -189,6 +199,25 @@ public sealed class YardAudio : MonoBehaviour
         SetPaused(throwing, paused);
         SetPaused(pouring, paused);
         SetPaused(riding, paused);
+    }
+
+    private void UpdateFootsteps()
+    {
+        if (_movement == null || !_movement.isActiveAndEnabled || snowStep == null || Time.timeScale == 0f)
+            return;
+
+        _stepDelay -= Time.deltaTime;
+        if (_stepDelay > 0f || !_movement.IsMoving || _playerShovel == null)
+            return;
+
+        SnowSurface surface = _playerShovel.Surface;
+        if (surface == null || !surface.isActiveAndEnabled || surface.GetSnowDepth(_movement.transform.position) <= 0.01f)
+            return;
+
+        Vector3 velocity = _movement.Velocity;
+        velocity.y = 0f;
+        _stepDelay = Mathf.Clamp(stepDistance / velocity.magnitude, 0.28f, 0.7f);
+        feedback.PlayOneShot(snowStep, stepVolume);
     }
 
     private static void SetPaused(AudioSource source, bool paused)
@@ -239,18 +268,20 @@ public sealed class YardAudio : MonoBehaviour
         _completed = _goals.CompletedCount;
         _finished |= final;
 
-        if (unlocked || achieved)
-            StartCoroutine(PlayReward(achieved ? success : unlock, final));
+        if (achieved || final)
+            StartCoroutine(PlayReward(success, final));
+        else if (unlocked)
+            StartCoroutine(PlayReward(unlock, false));
     }
 
-    private System.Collections.IEnumerator PlayReward(AudioClip clip, bool final)
+    private IEnumerator PlayReward(AudioClip clip, bool final)
     {
-        yield return new WaitForSeconds(0.15f);
+        yield return new WaitForSecondsRealtime(0.15f);
         feedback.PlayOneShot(clip);
         if (!final)
             yield break;
 
-        yield return new WaitForSeconds(clip.length);
+        yield return new WaitForSecondsRealtime(clip.length);
         feedback.PlayOneShot(finale);
     }
 

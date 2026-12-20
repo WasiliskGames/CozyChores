@@ -70,6 +70,9 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 7568ed9a98a77384fa2ba1984914a42e, type: 3}
   - {fileID: 8300000, guid: cb922e4a968b80a46abd5df659a0b132, type: 3}
   - {fileID: 8300000, guid: 34ea1d493b3891b498888eee35b5a1ad, type: 3}
+  snowStep: {fileID: 8300000, guid: 18a7b25b80616a14785f6a7c14838d78, type: 3}
+  stepVolume: 0.6
+  stepDistance: 1.5
   feedback: {fileID: 8635287140177410012}
   highlight: {fileID: 8300000, guid: 7a2c3d0cb2c1e724094487e381a625cd, type: 3}
   unlock: {fileID: 8300000, guid: 9fb686c3c8b95ec41978f00842741e14, type: 3}

@@ -43,6 +43,14 @@ public sealed class YardGoals : MonoBehaviour
         (hearth == null || hearth.Lit) && (tea == null || tea.HasHadTea) &&
         (yardZones == null || yardZones.IsComplete);
 
+    public int TotalCount =>
+        1 + 1 +
+        (hearth != null ? 1 : 0) +
+        (tea != null ? 1 : 0) +
+        (yardZones != null ? 1 : 0);
+
+    public float Progress => TotalCount == 0 ? 1f : (float)CompletedCount / TotalCount;
+
     public event Action Changed;
 
     private void OnEnable()

@@ -57,7 +57,6 @@ public sealed class WellActivity : YardActivity
 
         if (_surface == null || iceMaterial == null)
         {
-            Debug.LogWarning("Assign Completed Slide and Ice Material on Well Activity.", this);
             return;
         }
 
@@ -75,7 +74,6 @@ public sealed class WellActivity : YardActivity
 
         if (_bucket == null)
         {
-            Debug.LogWarning("Bucket View is missing on Hero.", this);
             return;
         }
 

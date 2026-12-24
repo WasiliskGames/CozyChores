@@ -22,7 +22,7 @@ public sealed class PlayerInputReader : MonoBehaviour
     public bool InteractPressed => _interactionFrame != Time.frameCount && !_menuOpen && _inputActions.Player.Interact.WasPressedThisFrame();
     public bool HelpPressed => Keyboard.current?.tabKey.wasPressedThisFrame == true;
     public bool TasksPressed => Keyboard.current?.jKey.wasPressedThisFrame == true;
-    public bool PausePressed => Keyboard.current?.escapeKey.wasPressedThisFrame == true;
+    public bool PausePressed => Keyboard.current?.escapeKey.wasPressedThisFrame == true || Keyboard.current?.qKey.wasPressedThisFrame == true;
 
     private void Awake()
     {
